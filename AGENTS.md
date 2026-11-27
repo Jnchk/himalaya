@@ -35,3 +35,28 @@ Check the structure yourself against the strict rules (CAIRN.md §8): a discover
 ## Everything else
 
 For how this binary is built, where changes belong, and the Pimalaya standards it follows, read `CONTRIBUTING.md` and the `src/main.rs` header (the crate's architecture document). Manual provider test reports live under `cairn/spec/testing/`.
+
+## Deployment
+
+No systemd unit belongs to this repo: himalaya is a CLI with no daemon. On this machine it is
+built from this fork and spawned on demand by `mcp-gateway` as a **stdio** upstream
+(`servers.mail.command = ["~/.me/bin/himalaya", "-a", "<account>"]`), so the gateway owns the
+process lifetime.
+
+```sh
+cargo build --release --no-default-features --features imap,maildir,smtp,rustls-ring
+install -m0755 target/release/himalaya ~/.me/bin/himalaya
+himalaya --version      # must print the same feature list as the build line
+```
+
+- The installed binary reports `+imap +maildir +rustls-ring +smtp` — a reduced feature set. Building
+  with defaults adds JMAP, Gmail, Graph, mbox, ManageSieve and bundled SQLite and roughly doubles
+  both build time and binary size; keep the feature list in sync between the build and the version
+  check or a mailbox type will be missing at runtime.
+- Configuration is `~/.config/himalaya/config.toml` (TOML, per account). It is a deployment artifact,
+  not repository content: never copy it, or a password command, into the repo.
+- Secrets stay out of `config.toml`: use the keyring or a `password.command`. The gateway passes no
+  credentials, so a stdio spawn with a broken keyring fails on the first command, not at startup.
+- Upgrade = rebuild, `install`, then restart the gateway only if the old process is still alive;
+  each MCP call spawns a fresh process, so normally nothing needs restarting.
+
